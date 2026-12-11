@@ -116,6 +116,29 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { t
 load();
 if (navigator.storage?.persist) navigator.storage.persist().catch(()=>{});
 
+// ------------------------------------------------ 家庭同步（Firebase，可选）
+const FAM_KEY = 'cook-family';
+let fam = localStorage.getItem(FAM_KEY) || '', SY = null, syncMsg = '', draftDirty = false;
+const push = f => { if (SY) { try { Promise.resolve(f(SY)).catch(e => { syncMsg = '同步出错：' + (e.code || e.message); }); } catch (e) { syncMsg = '同步出错：' + e.message; } } };
+let rT; function softRender(){ clearTimeout(rT); rT = setTimeout(() => { const a = document.activeElement; if (a && (a.tagName === 'TEXTAREA' || a.type === 'text')) return; render(); }, 150); }
+function newCode(){ const A = 'abcdefghjkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint8Array(28)); return [...r].map(x => A[x % A.length]).join('').match(/.{4}/g).join('-'); }
+async function startSync(code, mode){
+  syncMsg = '连接中…'; softRender();
+  const mod = await import('./sync.js');
+  if (mode === 'join' && !(await mod.exists(code))) throw new Error('没找到这个家庭码，检查一下有没有抄错');
+  if (mode === 'join') { D.weeks = {}; draft = null; save(); }
+  SY?.stop();
+  SY = mod.connect(code, {
+    onWeek: (m, d) => { const w = D.weeks[m] = {...(D.weeks[m]||{}), ...d}; w.sel ||= {meat:[],greens:[],breakfast:[]}; w.choices ||= {}; w.got ||= [];
+      if (m === draft?.mon && !draftDirty) draft = null; save(); softRender(); },
+    onSettings: st => { D.settings = {...D.settings, ...st}; save(); softRender(); },
+    onStatus: t => { syncMsg = t; if (tab() === 'prefs') softRender(); },
+  });
+  fam = code; localStorage.setItem(FAM_KEY, code);
+  if (mode === 'create') await SY.upload(D.weeks, D.settings);
+}
+function stopSync(){ SY?.stop(); SY = null; fam = ''; syncMsg = ''; localStorage.removeItem(FAM_KEY); }
+
 // ------------------------------------------------ 每周候选（按周固定，换一批才变）
 function rng(seed){ let h = 1779033703; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = h << 13 | h >>> 19;
   return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
@@ -210,7 +233,7 @@ function vToday(){
 let draft = null, showAll = false;
 function vPick(){
   const w = W(view), P = D.settings.pick;
-  if (!draft || draft.mon !== view) draft = {mon:view, meat:new Set(w.sel.meat), greens:new Set(w.sel.greens), breakfast:new Set(w.sel.breakfast)};
+  if (!draft || draft.mon !== view) draftDirty = false, draft = {mon:view, meat:new Set(w.sel.meat), greens:new Set(w.sel.greens), breakfast:new Set(w.sel.breakfast)};
   let h = `<h1>挑菜</h1>${weekSeg()}<p class="sub">这周主打：${esc(w.cands.mains.join('、'))}（加豆腐和蛋），食材能互相复用。不喜欢就「换一批」，已勾的会留着。</p>
     <button class="ghost small" id="reroll">换一批候选</button>`;
   const card = (k, d) => { const on = draft[k].has(d.id);
@@ -236,8 +259,8 @@ function pickCounts(){
 function savePick(){
   const w = W(view);
   w.sel = {meat:[...draft.meat], greens:[...draft.greens], breakfast:[...draft.breakfast]};
-  for (const [d,id] of Object.entries(w.choices)) if (!w.sel.meat.includes(id)) delete w.choices[d];
-  save(); toast('已保存，购物清单好了'); location.hash = '#list';
+  for (const [d,id] of Object.entries(w.choices)) if (!w.sel.meat.includes(id)) { delete w.choices[d]; push(s => s.choice(view, d, null)); }
+  draftDirty = false; save(); push(s => s.week(view, {sel:w.sel, cands:w.cands, rolls:w.rolls||0})); toast('已保存，购物清单好了'); location.hash = '#list';
 }
 
 // ------------------------------------------------ 清单
@@ -274,8 +297,21 @@ function vPrefs(){
     <button class="ghost small" id="copyBak">复制备份</button>
     <textarea id="bak" placeholder="把备份文字粘贴到这里" style="margin-top:10px"></textarea>
     <button class="ghost small full" id="restore">从上面的文字恢复</button></div>
-  <div class="card"><h2 style="margin-top:0">两个人一起用</h2><p class="mut">每台手机各存各的。建议一个人负责挑菜，另一个人在挑菜页照着勾一样的菜，清单就一样了。</p></div>
+  ${syncCard()}
   <button class="ghost small full" id="wipe" style="margin-top:20px">清空所有数据，从头开始</button>`;
+}
+
+function syncCard(){
+  if (fam) return `<div class="card"><h2 style="margin-top:0">家庭同步 · 已开启</h2>
+    <p class="mut">${esc(syncMsg || '连接中…')}</p>
+    <div class="mut">家庭码（另一台手机输入这个就能连上，别给外人）：</div>
+    <p style="font:600 16px/1.5 ui-monospace,Menlo,monospace;word-break:break-all;margin:4px 0 10px">${esc(fam)}</p>
+    <button class="ghost small" id="copyFam">复制家庭码</button> <button class="ghost small" id="leaveFam">断开</button></div>`;
+  return `<div class="card"><h2 style="margin-top:0">家庭同步</h2>
+    <p class="mut">两部手机连上后，挑菜、勾清单、今天选哪道都会自动同步。<br>第一台手机点「创建家庭码」，把码发给另一半；另一台手机把码粘贴到下面，点「加入」。</p>
+    <button class="small" id="mkFam">创建家庭码（第一台手机）</button>
+    <input type="text" id="famIn" placeholder="粘贴家庭码" autocapitalize="off" autocomplete="off" spellcheck="false" style="width:100%;font:16px ui-monospace,Menlo,monospace;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-top:12px">
+    <button class="ghost small full" id="joinFam">加入（会用家里的数据替换这台手机上的）</button></div>`;
 }
 
 // ------------------------------------------------ 路由 / 事件
@@ -292,24 +328,30 @@ addEventListener('hashchange', () => { render(); scrollTo(0,0); });
 document.addEventListener('toggle', e => { if (e.target.id === 'allBox') showAll = e.target.open; }, true);
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.k) { draft[el.dataset.k][el.checked?'add':'delete'](el.value); document.querySelectorAll(`input[data-k="${el.dataset.k}"][value="${CSS.escape(el.value)}"]`).forEach(x => { x.checked = el.checked; x.closest('.card').classList.toggle('on', el.checked); }); pickCounts(); }
-  if (el.dataset.got) { const w = W(view), g = new Set(w.got || []); el.checked ? g.add(el.dataset.got) : g.delete(el.dataset.got); w.got = [...g]; save(); render(); }
-  if (el.dataset.set) { const [a,b] = el.dataset.set.split('.'); D.settings[a][b] = +el.value; save(); toast('已保存'); }
+  if (el.dataset.k) { draftDirty = true; draft[el.dataset.k][el.checked?'add':'delete'](el.value); document.querySelectorAll(`input[data-k="${el.dataset.k}"][value="${CSS.escape(el.value)}"]`).forEach(x => { x.checked = el.checked; x.closest('.card').classList.toggle('on', el.checked); }); pickCounts(); }
+  if (el.dataset.got) { const w = W(view), g = new Set(w.got || []); el.checked ? g.add(el.dataset.got) : g.delete(el.dataset.got); w.got = [...g]; save(); push(s => s.got(view, el.dataset.got, el.checked)); render(); }
+  if (el.dataset.set) { const [a,b] = el.dataset.set.split('.'); D.settings[a][b] = +el.value; save(); push(s => s.settings(D.settings)); toast('已保存'); }
 });
 document.addEventListener('click', async e => {
   const el = e.target.closest('button'); if (!el) return;
   if (el.id === 'savePick') return savePick();
-  if (el.id === 'reroll') { const w = W(view); w.rolls = (w.rolls||0) + 1; makeCands(view, {meat:[...draft.meat], greens:[...draft.greens], breakfast:[...draft.breakfast]}); toast('换了一批'); return render(); }
-  if (el.id === 'clearGot') { W(view).got = []; save(); return render(); }
+  if (el.id === 'reroll') { const w = W(view); w.rolls = (w.rolls||0) + 1; const w2 = makeCands(view, {meat:[...draft.meat], greens:[...draft.greens], breakfast:[...draft.breakfast]}); push(s => s.week(view, {cands:w2.cands, rolls:w2.rolls})); toast('换了一批'); return render(); }
+  if (el.id === 'clearGot') { W(view).got = []; save(); push(s => s.week(view, {got:[]})); return render(); }
   if (el.dataset.wk) { view = el.dataset.wk; return render(); }
-  if (el.dataset.choose) { W(el.dataset.mon).choices[el.dataset.date] = el.dataset.choose; save(); toast('好，今天做这个'); render(); scrollTo(0,0); return; }
-  if (el.dataset.unchoose) { delete W(el.dataset.mon).choices[el.dataset.unchoose]; save(); return render(); }
+  if (el.dataset.choose) { W(el.dataset.mon).choices[el.dataset.date] = el.dataset.choose; save(); push(s => s.choice(el.dataset.mon, el.dataset.date, el.dataset.choose)); toast('好，今天做这个'); render(); scrollTo(0,0); return; }
+  if (el.dataset.unchoose) { delete W(el.dataset.mon).choices[el.dataset.unchoose]; save(); push(s => s.choice(el.dataset.mon, el.dataset.unchoose, null)); return render(); }
+  if (el.id === 'mkFam') { el.disabled = true; try { await startSync(newCode(), 'create'); toast('家庭码建好了，复制发给另一半'); } catch (er) { stopSync(); toast('没连上：' + (er.code || er.message)); } return render(); }
+  if (el.id === 'joinFam') { const c = $('#famIn').value.trim().toLowerCase().replace(/\s+/g, ''); if (c.length < 24) return toast('家庭码不对，应该是一长串'); if (!confirm('用家里的数据替换这台手机上的？')) return;
+    el.disabled = true; try { await startSync(c, 'join'); toast('连上了'); } catch (er) { stopSync(); toast(er.message || '没连上'); } return render(); }
+  if (el.id === 'copyFam') { try { await navigator.clipboard.writeText(fam); toast('已复制'); } catch { toast('请长按家庭码复制'); } return; }
+  if (el.id === 'leaveFam') { if (confirm('断开后这台手机不再同步（数据还留在手机上）。确定？')) { stopSync(); render(); } return; }
   if (el.id === 'copyBak') { const t = JSON.stringify(D); try { await navigator.clipboard.writeText(t); toast('备份已复制，发给自己存好'); } catch { $('#bak').value = t; $('#bak').select(); toast('请长按上面的文字全选复制'); } return; }
-  if (el.id === 'restore') { try { const v = JSON.parse($('#bak').value); if (!v.weeks) throw 0; if (!confirm('用备份覆盖这台手机上的数据？')) return; D = v; save(); load(); draft = null; toast('已恢复'); location.hash = '#today'; render(); } catch { toast('这段文字不是有效的备份'); } return; }
-  if (el.id === 'wipe') { if (confirm('确定清空所有挑菜和记录吗？')) { localStorage.removeItem(KEY); load(); draft = null; toast('已清空'); render(); } return; }
+  if (el.id === 'restore') { try { const v = JSON.parse($('#bak').value); if (!v.weeks) throw 0; if (!confirm('用备份覆盖这台手机上的数据？')) return; D = v; save(); load(); draft = null; push(s => s.upload(D.weeks, D.settings)); toast('已恢复'); location.hash = '#today'; render(); } catch { toast('这段文字不是有效的备份'); } return; }
+  if (el.id === 'wipe') { if (confirm('确定清空这台手机上的所有挑菜和记录吗？（会同时断开家庭同步，家里另一台手机的数据不受影响）')) { stopSync(); localStorage.removeItem(KEY); load(); draft = null; toast('已清空'); render(); } return; }
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { const t = TODAY; setDates(); if (t !== TODAY) { view = null; draft = null; render(); } } });
 render();
+if (fam) startSync(fam, 'resume').catch(e => { syncMsg = '同步没连上：' + e.message; softRender(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
