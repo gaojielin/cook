@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>做饭助手</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="做饭助手">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fbf6f0">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<style>
+/* 家里厨房的小本子：米白底、酱油褐、辣椒红主色、葱绿表示快手/青菜 */
+:root{color-scheme:light dark;--bg:light-dark(#fbf6f0,#16110e);--ink:light-dark(#241a14,#f2e9e0);--card:light-dark(#ffffff,#211a16);--line:light-dark(#eadfd3,#3a2e27);--mut:light-dark(#7b6d63,#a8998d);--red:light-dark(#c4291c,#f0624f);--redbg:light-dark(#fdecea,#3a1d19);--grn:light-dark(#2f7a3a,#7fcf8a);--grnbg:light-dark(#e7f4e8,#1c2d1e);--amb:light-dark(#fff6df,#2e2616)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:760px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 150px)}
+h1{font-size:30px;line-height:1.1;margin:4px 0 4px;text-wrap:balance}
+h2{font-size:19px;margin:26px 0 10px;line-height:1.3}
+.sub{color:var(--mut);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tag{display:inline-block;font-size:13px;padding:1px 9px;border-radius:99px;background:var(--line);color:var(--ink);white-space:nowrap}
+.tag.q{background:var(--grnbg);color:var(--grn);font-weight:600}
+.dish h3{font-size:19px;margin:0 0 6px;line-height:1.3}
+.lbl{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--red);color:#fff;font-size:15px;margin-right:8px;vertical-align:2px}
+.mut{color:var(--mut);font-size:14px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--red);font-weight:600;font-size:15px;padding:6px 0;list-style:none}summary::-webkit-details-marker{display:none}
+ul,ol{margin:4px 0;padding-left:22px}li{margin:2px 0}
+.tip{background:var(--amb);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:14px}
+.green{background:var(--grnbg);border-color:transparent}
+button{font:inherit;border:0;border-radius:12px;min-height:44px;padding:0 18px;cursor:pointer;background:var(--red);color:#fff;font-weight:600}
+button.ghost{background:transparent;color:var(--red);border:1.5px solid var(--red)}
+button.small{min-height:36px;padding:0 12px;font-size:14px}
+button:disabled{opacity:.45}
+button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,label:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.full{width:100%;margin-top:10px}
+.pick{display:flex;gap:12px;cursor:pointer;align-items:flex-start}
+.pick input{appearance:none;-webkit-appearance:none;flex:none;width:26px;height:26px;border:2px solid var(--line);border-radius:8px;margin-top:2px;display:grid;place-items:center;background:var(--card)}
+.pick input:checked{background:var(--red);border-color:var(--red)}
+.pick input:checked::after{content:"";width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-2px)}
+.card.on{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset}
+.bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 64px);display:flex;justify-content:center;padding:0 12px;pointer-events:none;z-index:4}
+.bar>div{pointer-events:auto;max-width:736px;width:100%;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 12px 10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.bar span{font-size:14px;line-height:1.35}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 9px;color:var(--mut);text-decoration:none;font-size:12px;min-height:56px}
+nav.tabs a b{font-size:17px;font-weight:600}
+nav.tabs a.on{color:var(--red)}
+.shop ul{padding:0}.shop li{list-style:none;margin:0;border-bottom:1px solid var(--line)}.shop li:last-child{border:0}
+.shop label{display:flex;gap:12px;align-items:center;padding:10px 2px;cursor:pointer}
+.shop label input{appearance:none;-webkit-appearance:none;flex:none;width:24px;height:24px;border:2px solid var(--line);border-radius:50%}
+.shop label input:checked{background:var(--grn);border-color:var(--grn)}
+.shop .n{flex:1}.shop .q{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.shop li.got .n,.shop li.got .q{text-decoration:line-through;color:var(--mut)}
+.shop .for{display:block;font-size:12px;color:var(--mut);line-height:1.3}
+table{border-collapse:collapse;width:100%}td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}td:first-child{white-space:nowrap;color:var(--mut);width:3.2em}
+textarea{width:100%;min-height:120px;font:13px/1.5 ui-monospace,Menlo,monospace;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+select{font:inherit;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.done{color:var(--mut)}
+.empty{text-align:center;padding:30px 16px}
+.seg{display:inline-flex;background:var(--line);border-radius:12px;padding:3px;margin:4px 0 10px}
+.seg button{min-height:34px;background:transparent;color:var(--ink);font-weight:500;padding:0 14px;border-radius:9px}
+.seg button.on{background:var(--card);color:var(--red);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 12px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;z-index:9;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main id="app"><h1>做饭助手</h1><p class="sub">正在打开…</p></main>
+<div class="toast" id="toast"></div>
+<nav class="tabs">
+  <a href="#today" data-t="today"><b>今</b>今天</a>
+  <a href="#pick" data-t="pick"><b>挑</b>挑菜</a>
+  <a href="#list" data-t="list"><b>单</b>清单</a>
+  <a href="#prefs" data-t="prefs"><b>设</b>设置</a>
+</nav>
+<script src="data.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WD = ['周日','周一','周二','周三','周四','周五','周六'];
+const QUICK = 25;
+const CATS = ['肉蛋豆制品','蔬菜','主食杂粮','早餐与速冻','其他'];
+const KIND_T = {meat:'肉菜', greens:'快手青菜', breakfast:'早餐'};
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const add = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+const mondayOf = d => add(d, -((d.getDay()+6)%7));
+const md = s => { const d = parse(s); return `${d.getMonth()+1}月${d.getDate()}日`; };
+let today, TODAY, THIS_MON, NEXT_MON;
+function setDates(){ today = new Date(); today.setHours(0,0,0,0); TODAY = ymd(today); THIS_MON = ymd(mondayOf(today)); NEXT_MON = ymd(add(mondayOf(today),7)); }
+setDates();
+
+// ------------------------------------------------ 菜谱库
+const ingParse = s => s.split('|').map(x => { const m = x.trim().match(/^(\S+)\s+([\d.]+)(\S*)$/); return m ? {name:m[1], amt:+m[2], unit:m[3]} : {name:x.trim(), amt:0, unit:''}; });
+const catOf = {}; for (const [c, names] of Object.entries(window.CAT)) for (const n of names.split(/\s+/)) catOf[n] = c;
+const LIB = {};
+for (const [name,protein,time,kcal,pg,shelf,ings,pantry,steps,why] of window.MEAT)
+  LIB[name] = {id:name, kind:'meat', name, protein, time, kcal, pg, shelf, ings:ingParse(ings), pantry:pantry.split(/\s+/), steps:steps.split('|'), why};
+for (const [name,time,kcal,shelf,ings,pantry,steps] of window.GREENS)
+  LIB[name] = {id:name, kind:'greens', name, time, kcal, shelf, ings:ingParse(ings), pantry:pantry.split(/\s+/), steps:steps.split('|')};
+for (const [name,time,kcal,ings,how] of window.BREAKFAST)
+  LIB[name] = {id:name, kind:'breakfast', name, time, kcal, shelf:7, ings:ingParse(ings), pantry:[], how};
+const ALL = k => Object.values(LIB).filter(d => d.kind === k);
+
+// ------------------------------------------------ 存储（只在这台手机上）
+const KEY = 'cook-standalone-v1';
+const DEF = { weeks:{}, settings:{ pick:{meat:6, greens:4, breakfast:3}, cand:{meat:14, greens:8, breakfast:6} } };
+let D;
+function load(){ try { D = JSON.parse(localStorage.getItem(KEY)) || structuredClone(DEF); } catch { D = structuredClone(DEF); } D.weeks ||= {}; D.settings = {...structuredClone(DEF.settings), ...(D.settings||{})}; }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { toast('存不进去：手机空间不够或是无痕模式'); } }
+load();
+if (navigator.storage?.persist) navigator.storage.persist().catch(()=>{});
+
+// ------------------------------------------------ 每周候选（按周固定，换一批才变）
+function rng(seed){ let h = 1779033703; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 3432918353), h = h << 13 | h >>> 19;
+  return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
+const shuffle = (a, r) => { a = [...a]; for (let i = a.length-1; i > 0; i--) { const j = Math.floor(r()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; };
+function recentIds(mon){ const s = new Set(); for (const [m,w] of Object.entries(D.weeks)) if (m < mon && m >= ymd(add(parse(mon),-14))) for (const k in w.sel||{}) (w.sel[k]||[]).forEach(id => s.add(id)); return s; }
+function makeCands(mon, keep = {meat:[],greens:[],breakfast:[]}){
+  const w = D.weeks[mon] ||= {sel:{meat:[],greens:[],breakfast:[]}, choices:{}, rolls:0};
+  const r = rng(mon + '#' + w.rolls), recent = recentIds(mon), C = D.settings.cand;
+  // 肉菜：这周主打 4 种蛋白（买的种类少），豆腐和蛋随时可加；约 80% 快手
+  const mains = shuffle(['猪肉','鸡胸','鸡腿','牛肉','虾','鱼'], r).slice(0,4);
+  const ok = d => !keep.meat.includes(d.id);
+  let pool = shuffle(ALL('meat').filter(ok), r).sort((a,b) => (recent.has(a.id)-recent.has(b.id)) || ((mains.includes(b.protein)||b.protein==='豆腐'||b.protein==='蛋') - (mains.includes(a.protein)||a.protein==='豆腐'||a.protein==='蛋')));
+  const need = Math.max(0, C.meat - keep.meat.length), nLong = Math.round(need * 0.2);
+  const quick = pool.filter(d => d.time <= QUICK).slice(0, need - nLong), slow = pool.filter(d => d.time > QUICK).slice(0, nLong);
+  const meat = [...keep.meat, ...quick.map(d=>d.id), ...slow.map(d=>d.id)];
+  for (const d of pool) if (meat.length < C.meat && !meat.includes(d.id)) meat.push(d.id);
+  const pickN = (k, n) => { const ids = [...keep[k]]; const p = shuffle(ALL(k).filter(d => !ids.includes(d.id)), r).sort((a,b) => recent.has(a.id)-recent.has(b.id)); for (const d of p) if (ids.length < n) ids.push(d.id); return ids; };
+  w.cands = { meat, greens: pickN('greens', C.greens), breakfast: pickN('breakfast', C.breakfast), mains };
+  save(); return w;
+}
+const W = mon => D.weeks[mon]?.cands ? D.weeks[mon] : makeCands(mon);
+
+// ------------------------------------------------ 计划逻辑
+let view = null;  // 当前看的那一周
+const sel = (w, k) => (w.sel?.[k] || []).map(id => LIB[id]).filter(Boolean);
+function pool(w){ const done = new Set(Object.values(w.choices||{})); return sel(w,'meat').filter(d => !done.has(d.id)).sort((a,b) => a.shelf - b.shelf || a.time - b.time); }
+function sched(w, k){ let g = sel(w,k); if (k === 'greens') g = [...g].sort((a,b) => a.shelf - b.shelf); return g.length ? [0,1,2,3,4].map(i => g[i % g.length]) : []; }
+function fmtAmt(a,u){ if (u==='g') return a >= 1000 ? (Math.ceil(a/100)/10)+'kg' : Math.ceil(a/50)*50+'g'; if (u==='ml') return Math.ceil(a/100)*100+'ml'; return (Math.ceil(a*2)/2)+u; }
+function shopping(w){
+  const items = {}, pantry = new Set();
+  const addD = (d, m) => { d.pantry.forEach(p => p && pantry.add(p)); for (const i of d.ings) { const key = i.name+'|'+i.unit;
+    const it = items[key] ||= {name:i.name, unit:i.unit, amt:0, cat:catOf[i.name]||'其他', for:[]}; it.amt += i.amt*m; if (!it.for.includes(d.name)) it.for.push(d.name); } };
+  const meats = sel(w,'meat'); meats.forEach(d => addD(d,1));
+  if (meats.length) { const it = items['杂粮米|g'] ||= {name:'杂粮米', unit:'g', amt:0, cat:'主食杂粮', for:[]}; it.amt += 300*Math.min(meats.length,5); it.for.unshift('午晚饭主食（糙米+大米）'); }
+  for (const k of ['greens','breakfast']) { const s = sched(w,k); sel(w,k).forEach(d => { const n = s.filter(x => x.id === d.id).length; if (n) addD(d,n); }); }
+  const out = {};
+  for (const it of Object.values(items)) { it.qty = it.amt ? fmtAmt(it.amt, it.unit) : ''; (out[it.cat] ||= []).push(it); }
+  return { groups: CATS.filter(c => out[c]).map(c => [c, out[c]]), pantry:[...pantry] };
+}
+const typesOf = ids => new Set(ids.flatMap(id => LIB[id] ? LIB[id].ings.map(i => i.name) : []).filter(n => !['姜','蒜','葱'].includes(n))).size;
+
+// ------------------------------------------------ 共用片段
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(()=>el.classList.remove('show'), 1800); }
+function tags(d){
+  let t = '';
+  if (d.kind === 'meat' && d.time <= QUICK) t += `<span class="tag q">快手</span>`;
+  t += `<span class="tag">${d.time} 分钟</span><span class="tag">${d.kcal} kcal/人</span>`;
+  if (d.pg) t += `<span class="tag">蛋白 ${d.pg}g</span>`;
+  return `<div class="row">${t}</div>`;
+}
+const ingTxt = i => `${esc(i.name)} ${i.amt ? esc(i.amt + i.unit) : ''}`;
+const mainIngs = d => d.ings.map(i => i.name).filter(n => !['姜','蒜','葱'].includes(n)).join('、');
+function recipe(d, open, label){
+  return `<details ${open?'open':''}><summary>${esc(label||'食材和做法')}</summary>
+    <div class="mut">食材${d.kind==='meat'?'（4份：2人×午晚）':'（2人）'}</div><ul>${d.ings.map(i => `<li>${ingTxt(i)}</li>`).join('')}</ul>
+    ${d.pantry?.filter(Boolean).length ? `<div class="mut">调料：${esc(d.pantry.join('、'))}</div>` : ''}
+    ${d.steps ? `<div class="mut" style="margin-top:6px">做法</div><ol>${d.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    ${d.how ? `<p>${esc(d.how)}</p>` : ''}
+    ${d.kind==='meat' ? `<div class="tip">主食：每人一小碗杂粮饭（约一拳头）。晚上热的时候加点水，盖盖热透。</div>` : ''}</details>`;
+}
+function weekSeg(){
+  return `<div class="seg" role="group" aria-label="选择周"><button data-wk="${THIS_MON}" class="${view===THIS_MON?'on':''}">这周 ${md(THIS_MON)}</button><button data-wk="${NEXT_MON}" class="${view===NEXT_MON?'on':''}">下周 ${md(NEXT_MON)}</button></div>`;
+}
+const needPick = () => `<div class="card empty"><h2>这周还没挑菜</h2><p class="mut">先从候选里挑好肉菜、青菜和早餐。</p><button onclick="location.hash='#pick'">去挑菜</button></div>`;
+
+// ------------------------------------------------ 今天
+function vToday(){
+  const wd = today.getDay(), isWk = wd >= 1 && wd <= 5;
+  const mon = isWk ? THIS_MON : NEXT_MON, w = W(mon), date = isWk ? TODAY : mon, idx = isWk ? wd-1 : 0;
+  let h = `<h1>今天吃什么</h1><p class="sub">${today.getMonth()+1}月${today.getDate()}日 ${WD[wd]}${isWk?'':' · 周末，先看看下周一'}</p>`;
+  if (!sel(w,'meat').length) return h + needPick();
+  const bf = sched(w,'breakfast')[idx], gr = sched(w,'greens')[idx];
+  if (bf) h += `<div class="card"><div class="mut">早餐</div><h3 style="margin:2px 0 4px">${esc(bf.name)}</h3><div class="row"><span class="tag">${bf.kcal} kcal/人</span><span class="tag">${bf.time} 分钟</span></div>${recipe(bf,false,'怎么做')}</div>`;
+  const chosen = LIB[w.choices[date]];
+  if (chosen) {
+    h += `<h2>午餐肉菜 · 已选</h2><div class="card dish on"><h3>${esc(chosen.name)}</h3>${tags(chosen)}<p class="mut">${esc(chosen.why)}</p>${recipe(chosen,true)}
+      <button class="ghost small full" data-unchoose="${esc(date)}" data-mon="${mon}">改主意了，重新选</button></div>`;
+  } else {
+    const opts = pool(w).slice(0,2);
+    if (!opts.length) h += `<div class="card">这周选的肉菜都做完啦，剩下的食材随意发挥。</div>`;
+    else h += `<h2>午餐肉菜 · ${opts.length>1?'二选一':'就剩这道'}</h2><p class="mut" style="margin-top:-6px">做4份，晚上热了接着吃。没选的那道留到明天。</p>` + opts.map((o,i) =>
+      `<div class="card dish"><h3><span class="lbl">${'AB'[i]}</span>${esc(o.name)}</h3>${tags(o)}<p class="mut">${esc(o.why)}</p>${recipe(o,false)}
+       <button class="full" data-choose="${esc(o.id)}" data-date="${esc(date)}" data-mon="${mon}">今天做这个</button></div>`).join('');
+  }
+  if (gr) h += `<h2>晚上加一个青菜</h2><div class="card green"><h3 style="margin:0 0 4px">${esc(gr.name)}</h3>${tags(gr)}${recipe(gr,false)}</div>`;
+  const doneL = Object.entries(w.choices).sort().filter(([,id]) => LIB[id]).map(([d,id]) => `<li class="done">${md(d)} 做了 ${esc(id)}</li>`).join('');
+  const left = pool(w).map(d => `<li>还剩：${esc(d.name)}</li>`).join('');
+  return h + `<h2>本周进度</h2><div class="card"><ul>${doneL}${left}</ul></div>`;
+}
+
+// ------------------------------------------------ 挑菜
+let draft = null, showAll = false;
+function vPick(){
+  const w = W(view), P = D.settings.pick;
+  if (!draft || draft.mon !== view) draft = {mon:view, meat:new Set(w.sel.meat), greens:new Set(w.sel.greens), breakfast:new Set(w.sel.breakfast)};
+  let h = `<h1>挑菜</h1>${weekSeg()}<p class="sub">这周主打：${esc(w.cands.mains.join('、'))}（加豆腐和蛋），食材能互相复用。不喜欢就「换一批」，已勾的会留着。</p>
+    <button class="ghost small" id="reroll">换一批候选</button>`;
+  const card = (k, d) => { const on = draft[k].has(d.id);
+    return `<label class="card pick ${on?'on':''}"><input type="checkbox" data-k="${k}" value="${esc(d.id)}" ${on?'checked':''}><div><b>${esc(d.name)}</b>${tags(d)}
+      ${d.why ? `<div class="mut">${esc(d.why)}</div>` : ''}<div class="mut">食材：${esc(mainIngs(d))}</div></div></label>`; };
+  for (const k of ['meat','greens','breakfast']) {
+    const ids = [...new Set([...w.cands[k], ...draft[k]])], ds = ids.map(id => LIB[id]).filter(Boolean).sort((a,b) => a.time - b.time);
+    h += `<h2>${KIND_T[k]} · 选 ${P[k]} 个 <span class="mut" id="c-${k}"></span></h2>`;
+    if (k === 'meat') h += `<p class="mut" style="margin-top:-6px">按用时排序，绿色「快手」是 25 分钟内。工作日用 5 道，多的一道周末吃。</p>`;
+    h += ds.map(d => card(k, d)).join('');
+  }
+  const rest = ALL('meat').filter(d => !w.cands.meat.includes(d.id) && !draft.meat.has(d.id)).sort((a,b) => a.time - b.time);
+  h += `<details ${showAll?'open':''} id="allBox"><summary>从全部 ${ALL('meat').length} 道肉菜里挑（还有 ${rest.length} 道）</summary>${rest.map(d => card('meat', d)).join('')}</details>`;
+  return h + `<div class="bar"><div><span id="pc"></span><button id="savePick">生成购物清单</button></div></div>`;
+}
+function pickCounts(){
+  let ok = true; const s = [];
+  for (const k of ['meat','greens','breakfast']) { const n = draft[k].size; const el = $('#c-'+k); if (el) el.textContent = `已选 ${n}/${D.settings.pick[k]}`; if (!n) ok = false; s.push(`${KIND_T[k].slice(-2)}${n}`); }
+  const types = typesOf([...draft.meat, ...draft.greens, ...draft.breakfast]);
+  if ($('#pc')) $('#pc').innerHTML = `${s.join(' · ')}<br><span style="opacity:.75">要买约 ${types} 种食材（不算葱姜蒜）</span>`;
+  if ($('#savePick')) $('#savePick').disabled = !ok;
+}
+function savePick(){
+  const w = W(view);
+  w.sel = {meat:[...draft.meat], greens:[...draft.greens], breakfast:[...draft.breakfast]};
+  for (const [d,id] of Object.entries(w.choices)) if (!w.sel.meat.includes(id)) delete w.choices[d];
+  save(); toast('已保存，购物清单好了'); location.hash = '#list';
+}
+
+// ------------------------------------------------ 清单
+function vList(){
+  const w = W(view);
+  let h = `<h1>购物清单</h1>${weekSeg()}`;
+  if (!sel(w,'meat').length) return h + needPick();
+  const got = new Set(w.got || []), {groups, pantry} = shopping(w); let total = 0, have = 0, body = '';
+  for (const [c, items] of groups) {
+    body += `<h2>${esc(c)}</h2><div class="card shop"><ul>${items.map(i => { const k = i.name+'|'+i.unit, g = got.has(k); total++; if (g) have++;
+      return `<li class="${g?'got':''}"><label><input type="checkbox" data-got="${esc(k)}" ${g?'checked':''}><span class="n">${esc(i.name)}<span class="for">${esc(i.for.slice(0,3).join('、'))}${i.for.length>3?'…':''}</span></span><span class="q">${esc(i.qty)}</span></label></li>`; }).join('')}</ul></div>`;
+  }
+  h += `<p class="sub">${md(view)}起 · 已买 ${have}/${total}</p>${body}`;
+  if (pantry.length) h += `<h2>调料（确认家里有）</h2><div class="card">${esc(pantry.join('、'))}</div>`;
+  const g = sched(w,'greens'), b = sched(w,'breakfast');
+  h += `<h2>早餐和青菜安排</h2><div class="card"><table>${[0,1,2,3,4].map(i => `<tr><td>${WD[i+1]}</td><td>${esc(b[i]?.name||'')}<br><span class="mut">晚上：${esc(g[i]?.name||'')}</span></td></tr>`).join('')}</table></div>`;
+  h += `<div class="tip">买回来：肉按每道菜的量分装，后几天用的放冷冻，前一晚拿到冷藏解冻。鱼和叶菜放不久，排在周一二。</div>`;
+  return h + `<button class="ghost small full" id="clearGot">清空勾选</button>`;
+}
+
+// ------------------------------------------------ 设置
+function vPrefs(){
+  const P = D.settings.pick, C = D.settings.cand;
+  const opt = (k, v, a, b) => `<select data-set="${k}">${Array.from({length:b-a+1}, (_,i) => a+i).map(n => `<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
+  const nQ = ALL('meat').filter(d => d.time <= QUICK).length;
+  return `<h1>设置</h1><p class="sub">菜谱库：肉菜 ${ALL('meat').length} 道（${nQ} 道 25 分钟内快手，其余 60 分钟内）· 青菜 ${ALL('greens').length} 个 · 早餐 ${ALL('breakfast').length} 个</p>
+  <div class="card"><h2 style="margin-top:0">每周挑几个</h2>
+    <div class="setrow"><span>肉菜：候选 ${opt('cand.meat',C.meat,8,20)} 选 ${opt('pick.meat',P.meat,3,8)}</span></div>
+    <div class="setrow"><span>青菜：候选 ${opt('cand.greens',C.greens,4,16)} 选 ${opt('pick.greens',P.greens,2,6)}</span></div>
+    <div class="setrow"><span>早餐：候选 ${opt('cand.breakfast',C.breakfast,3,12)} 选 ${opt('pick.breakfast',P.breakfast,2,5)}</span></div>
+    <p class="mut">改了候选数量，在挑菜页点「换一批」生效。</p></div>
+  <div class="card"><h2 style="margin-top:0">备份 / 换手机</h2>
+    <p class="mut">数据只存在这台手机的这个图标里。换手机或删掉图标前，先复制备份发给自己；在新手机上粘贴后点「恢复」。</p>
+    <button class="ghost small" id="copyBak">复制备份</button>
+    <textarea id="bak" placeholder="把备份文字粘贴到这里" style="margin-top:10px"></textarea>
+    <button class="ghost small full" id="restore">从上面的文字恢复</button></div>
+  <div class="card"><h2 style="margin-top:0">两个人一起用</h2><p class="mut">每台手机各存各的。建议一个人负责挑菜，另一个人在挑菜页照着勾一样的菜，清单就一样了。</p></div>
+  <button class="ghost small full" id="wipe" style="margin-top:20px">清空所有数据，从头开始</button>`;
+}
+
+// ------------------------------------------------ 路由 / 事件
+const VIEWS = {today:vToday, pick:vPick, list:vList, prefs:vPrefs};
+function tab(){ const t = location.hash.slice(1); return VIEWS[t] ? t : 'today'; }
+function defaultWeek(){ const wd = today.getDay(); return (wd === 6 || wd === 0) ? NEXT_MON : THIS_MON; }
+function render(){
+  if (view !== THIS_MON && view !== NEXT_MON) view = defaultWeek();
+  const t = tab(); document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === t));
+  $('#app').innerHTML = VIEWS[t]();
+  if (t === 'pick') pickCounts();
+}
+addEventListener('hashchange', () => { render(); scrollTo(0,0); });
+document.addEventListener('toggle', e => { if (e.target.id === 'allBox') showAll = e.target.open; }, true);
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.k) { draft[el.dataset.k][el.checked?'add':'delete'](el.value); document.querySelectorAll(`input[data-k="${el.dataset.k}"][value="${CSS.escape(el.value)}"]`).forEach(x => { x.checked = el.checked; x.closest('.card').classList.toggle('on', el.checked); }); pickCounts(); }
+  if (el.dataset.got) { const w = W(view), g = new Set(w.got || []); el.checked ? g.add(el.dataset.got) : g.delete(el.dataset.got); w.got = [...g]; save(); render(); }
+  if (el.dataset.set) { const [a,b] = el.dataset.set.split('.'); D.settings[a][b] = +el.value; save(); toast('已保存'); }
+});
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button'); if (!el) return;
+  if (el.id === 'savePick') return savePick();
+  if (el.id === 'reroll') { const w = W(view); w.rolls = (w.rolls||0) + 1; makeCands(view, {meat:[...draft.meat], greens:[...draft.greens], breakfast:[...draft.breakfast]}); toast('换了一批'); return render(); }
+  if (el.id === 'clearGot') { W(view).got = []; save(); return render(); }
+  if (el.dataset.wk) { view = el.dataset.wk; return render(); }
+  if (el.dataset.choose) { W(el.dataset.mon).choices[el.dataset.date] = el.dataset.choose; save(); toast('好，今天做这个'); render(); scrollTo(0,0); return; }
+  if (el.dataset.unchoose) { delete W(el.dataset.mon).choices[el.dataset.unchoose]; save(); return render(); }
+  if (el.id === 'copyBak') { const t = JSON.stringify(D); try { await navigator.clipboard.writeText(t); toast('备份已复制，发给自己存好'); } catch { $('#bak').value = t; $('#bak').select(); toast('请长按上面的文字全选复制'); } return; }
+  if (el.id === 'restore') { try { const v = JSON.parse($('#bak').value); if (!v.weeks) throw 0; if (!confirm('用备份覆盖这台手机上的数据？')) return; D = v; save(); load(); draft = null; toast('已恢复'); location.hash = '#today'; render(); } catch { toast('这段文字不是有效的备份'); } return; }
+  if (el.id === 'wipe') { if (confirm('确定清空所有挑菜和记录吗？')) { localStorage.removeItem(KEY); load(); draft = null; toast('已清空'); render(); } return; }
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { const t = TODAY; setDates(); if (t !== TODAY) { view = null; draft = null; render(); } } });
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body></html>
