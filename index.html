@@ -102,7 +102,7 @@ const ingParse = s => s.split('|').map(x => { const m = x.trim().match(/^(\S+)\s
 const catOf = {}; for (const [c, names] of Object.entries(window.CAT)) for (const n of names.split(/\s+/)) catOf[n] = c;
 const LIB = {};
 for (const [name,protein,time,kcal,pg,shelf,ings,pantry,steps,why] of window.MEAT)
-  LIB[name] = {id:name, kind:'meat', name, protein, time, kcal, pg, shelf, ings:ingParse(ings), pantry:pantry.split(/\s+/), steps:steps.split('|'), why};
+  LIB[name] = {id:name, kind:'meat', name, protein, time, kcal, pg, shelf, ings:ingParse(ings), pantry:pantry.split(/\s+/), steps:steps.split('|'), why, sauce:(window.SAUCE||{})[name]};
 for (const [name,time,kcal,shelf,ings,pantry,steps] of window.GREENS)
   LIB[name] = {id:name, kind:'greens', name, time, kcal, shelf, ings:ingParse(ings), pantry:pantry.split(/\s+/), steps:steps.split('|')};
 for (const [name,time,kcal,ings,how] of window.BREAKFAST)
@@ -159,8 +159,8 @@ function makeCands(mon, kinds = KINDS, keep = blank()){
   for (const k of kinds) {
     const r = rng(`${mon}#${k}#${rollOf(w,k)}`), kp = keep[k] || [];
     if (k === 'meat') {
-      // 肉菜：这周主打 4 种蛋白（买的种类少），豆腐和蛋随时可加；约 80% 快手
-      const mains = shuffle(['猪肉','鸡胸','鸡腿','牛肉','虾','鱼'], r).slice(0,4), fit = d => mains.includes(d.protein) || d.protein === '豆腐' || d.protein === '蛋';
+      // 肉菜：这周主打 3 种肉（买的种类少）（买的种类少），豆腐和蛋随时可加；约 80% 快手
+      const mains = shuffle(['猪肉','鸡胸','鸡腿','牛肉','虾'], r).slice(0,3), fit = d => mains.includes(d.protein) || d.protein === '豆腐' || d.protein === '蛋';
       const pool = shuffle(ALL('meat').filter(d => !kp.includes(d.id)), r).sort((a,b) => (recent.has(a.id)-recent.has(b.id)) || (fit(b)-fit(a)));
       const need = Math.max(0, C.meat - kp.length), nLong = Math.round(need * 0.2);
       const meat = [...kp, ...pool.filter(d => d.time <= QUICK).slice(0, need - nLong).map(d=>d.id), ...pool.filter(d => d.time > QUICK).slice(0, nLong).map(d=>d.id)];
@@ -192,7 +192,8 @@ function shopping(w){
   for (const k of ['greens','breakfast','fruit']) { const s = sched(w,k); sel(w,k).forEach(d => { const n = s.filter(x => x.id === d.id).length; if (n) addD(d,n); }); }
   const out = {};
   for (const it of Object.values(items)) { it.qty = it.amt ? fmtAmt(it.amt, it.unit) : ''; (out[it.cat] ||= []).push(it); }
-  return { groups: CATS.filter(c => out[c]).map(c => [c, out[c]]), pantry:[...pantry] };
+  const sauces = {}; for (const d of meats) if (d.sauce) (sauces[d.sauce] ||= []).push(d.name);
+  return { groups: CATS.filter(c => out[c]).map(c => [c, out[c]]), pantry:[...pantry], sauces };
 }
 const typesOf = ids => new Set(ids.flatMap(id => LIB[id] ? LIB[id].ings.map(i => i.name) : []).filter(n => !['姜','蒜','葱'].includes(n))).size;
 
@@ -204,6 +205,7 @@ function tags(d){
   if (d.kind === 'meat' && d.time <= QUICK) t += `<span class="tag q">快手</span>`;
   t += `<span class="tag">${d.time} 分钟</span><span class="tag">${d.kcal} kcal/人</span>`;
   if (d.pg) t += `<span class="tag">蛋白 ${d.pg}g</span>`;
+  if (d.sauce) t += `<span class="tag">可用现成调料包</span>`;
   return `<div class="row">${t}</div>`;
 }
 const ingTxt = i => `${esc(i.name)} ${i.amt ? esc(i.amt + i.unit) : ''}`;
@@ -214,6 +216,7 @@ function recipe(d, open, label){
     ${d.pantry?.filter(Boolean).length ? `<div class="mut">调料：${esc(d.pantry.join('、'))}</div>` : ''}
     ${d.steps ? `<div class="mut" style="margin-top:6px">做法</div><ol>${d.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
     ${d.how ? `<p>${esc(d.how)}</p>` : ''}
+    ${d.sauce ? `<div class="tip">偷懒版：用超市买的「${esc(d.sauce)}」代替步骤里自己调的酱汁。亚洲超市（H Mart、99 Ranch、Uwajimaya）调料区有。调料包偏咸偏油，只用半包，不再另外放盐。</div>` : ''}
     ${d.kind==='meat' ? `<div class="tip">主食：每人一小碗杂粮饭（约一拳头）。晚上热的时候加点水，盖盖热透。</div>` : ''}</details>`;
 }
 function weekSeg(){
@@ -251,7 +254,7 @@ function vToday(){
 let draft = null, showAll = false;
 function vPick(){
   const w = W(view), P = D.settings.pick;
-  if (!draft || draft.mon !== view) draftDirty = false, draft = {mon:view}; for (const k of KINDS) draft[k] = new Set(w.sel?.[k] || []);
+  if (!draft || draft.mon !== view) draftDirty = false, draft = {mon:view}; for (const k of KINDS) draft[k] = new Set((w.sel?.[k] || []).filter(id => LIB[id]));
   let h = `<h1>挑菜</h1>${weekSeg()}<p class="sub">这周主打：${esc(w.cands.mains.join('、'))}（加豆腐和蛋），食材能互相复用。每一类最下面都能「换一批」，已勾的会留着。</p>`;
   const card = (k, d) => { const on = draft[k].has(d.id);
     return `<label class="card pick ${on?'on':''}"><input type="checkbox" data-k="${k}" value="${esc(d.id)}" ${on?'checked':''}><div><b>${esc(d.name)}</b>${tags(d)}
@@ -289,16 +292,17 @@ function vList(){
   const w = W(view);
   let h = `<h1>购物清单</h1>${weekSeg()}`;
   if (!sel(w,'meat').length) return h + needPick();
-  const got = new Set(w.got || []), {groups, pantry} = shopping(w); let total = 0, have = 0, body = '';
+  const got = new Set(w.got || []), {groups, pantry, sauces} = shopping(w); let total = 0, have = 0, body = '';
   for (const [c, items] of groups) {
     body += `<h2>${esc(c)}</h2><div class="card shop"><ul>${items.map(i => { const k = i.name+'|'+i.unit, g = got.has(k); total++; if (g) have++;
       return `<li class="${g?'got':''}"><label><input type="checkbox" data-got="${esc(k)}" ${g?'checked':''}><span class="n">${esc(i.name)}<span class="for">${esc(i.for.slice(0,3).join('、'))}${i.for.length>3?'…':''}</span></span><span class="q">${esc(i.qty)}</span></label></li>`; }).join('')}</ul></div>`;
   }
   h += `<p class="sub">${md(view)}起 · 已买 ${have}/${total}</p>${body}`;
   if (pantry.length) h += `<h2>调料（确认家里有）</h2><div class="card">${esc(pantry.join('、'))}</div>`;
+  if (Object.keys(sauces).length) h += `<h2>现成调料包（可选，偷懒用）</h2><div class="card"><ul>${Object.entries(sauces).map(([s,ds]) => `<li>${esc(s)} <span class="mut">· ${esc(ds.join('、'))}</span></li>`).join('')}</ul><div class="mut">亚洲超市调料区有。用了调料包，这道菜就不用另外配酱汁；只用半包。</div></div>`;
   const g = sched(w,'greens'), b = sched(w,'breakfast'), f = sched(w,'fruit');
   h += `<h2>早餐、青菜和水果安排</h2><div class="card"><table>${[0,1,2,3,4].map(i => `<tr><td>${WD[i+1]}</td><td>${esc(b[i]?.name||'')}<br><span class="mut">晚上：${esc(g[i]?.name||'')}${f[i] ? ' · 水果：' + esc(f[i].name) : ''}</span></td></tr>`).join('')}</table></div>`;
-  h += `<div class="tip">买回来：肉按每道菜的量分装，后几天用的放冷冻，前一晚拿到冷藏解冻。鱼和叶菜放不久，排在周一二。</div>`;
+  h += `<div class="tip">买回来：肉按每道菜的量分装，后几天用的放冷冻，前一晚拿到冷藏解冻。虾、蛤蜊和叶菜放不久，排在周一二。</div>`;
   return h + `<button class="ghost small full" id="clearGot">清空勾选</button>`;
 }
 
