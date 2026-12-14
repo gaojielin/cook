@@ -44,11 +44,16 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 .pick.dis{opacity:.45;cursor:not-allowed}
 .search input{width:100%;font:16px/1.4 inherit;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);-webkit-appearance:none}
 .search input:focus{border-color:var(--red);outline:none}
+.search{position:relative}.search input{padding-right:84px}
+.search input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.qclear{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:34px;padding:0 12px;font-size:14px;background:var(--line);color:var(--ink);border-radius:9px}
+.qclear[hidden]{display:none}
 .qres{margin:4px 0 6px}
 .over{color:var(--red);font-weight:600}
 .bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 64px);display:flex;justify-content:center;padding:0 12px;pointer-events:none;z-index:4}
 .bar>div{pointer-events:auto;max-width:736px;width:100%;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 12px 10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
-.bar span{font-size:14px;line-height:1.35}
+.bar span{font-size:13px;line-height:1.4}
+.bar button{flex:none;white-space:nowrap;padding:0 14px}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 9px;color:var(--mut);text-decoration:none;font-size:12px;min-height:56px}
 nav.tabs a b{font-size:17px;font-weight:600}
@@ -287,7 +292,7 @@ function vPick(){
     h += `<h2>${KIND_T[k]} · 选 ${P[k]} 个 <span class="mut" id="c-${k}"></span></h2>`;
     if (k === 'meat') h += `<p class="mut" style="margin-top:-6px">按用时排序，绿色「快手」是 25 分钟内。工作日用 5 道，多的一道周末吃。</p>`;
     if (k === 'fruit') h += `<p class="mut" style="margin-top:-6px">${m}月当季的有 ${nSeason} 种，这里只放当季的。可以不选。</p>`;
-    if (k in qs) h += `<div class="search"><input type="search" data-q="${k}" enterkeyhint="search" placeholder="${Q_HINT[k]}" value="${esc(qs[k])}" autocomplete="off"></div><div class="qres" id="qres-${k}"></div>`;
+    if (k in qs) h += `<div class="search"><input type="search" data-q="${k}" enterkeyhint="search" placeholder="${Q_HINT[k]}" value="${esc(qs[k])}" autocomplete="off"><button type="button" class="qclear" data-qclear="${k}" aria-label="清空搜索" ${qs[k] ? '' : 'hidden'}>清空</button></div><div class="qres" id="qres-${k}"></div>`;
     h += ds.map(d => card(k, d)).join('');
     const more = (k === 'fruit' ? nSeason : ALL(k).length) > ids.length;
     if (more) h += `<button class="ghost small full" data-reroll="${k}">换一批${KIND_T[k]}</button>`;
@@ -306,7 +311,7 @@ function pickCounts(){
     if ((!n && k !== 'fruit') || n > max) ok = false; s.push(`${KIND_T[k].slice(-2)}${n}`);
   }
   const types = typesOf(KINDS.flatMap(k => [...draft[k]]));
-  if ($('#pc')) $('#pc').innerHTML = `${s.join(' · ')}<br><span style="opacity:.75">要买约 ${types} 种食材（不算葱姜蒜）</span>`;
+  if ($('#pc')) $('#pc').innerHTML = `${s.join(' ')}<br><span style="opacity:.75">约 ${types} 种食材</span>`;
   if ($('#savePick')) $('#savePick').disabled = !ok;
 }
 function savePick(){
@@ -381,7 +386,7 @@ function render(){
 }
 addEventListener('hashchange', () => { render(); scrollTo(0,0); });
 document.addEventListener('toggle', e => { if (e.target.id === 'allBox') showAll = e.target.open; }, true);
-document.addEventListener('input', e => { const k = e.target.dataset?.q; if (k) { qs[k] = e.target.value; showSearch(k); } });
+document.addEventListener('input', e => { const k = e.target.dataset?.q; if (k) { qs[k] = e.target.value; const b = document.querySelector(`[data-qclear="${k}"]`); if (b) b.hidden = !qs[k]; showSearch(k); } });
 document.addEventListener('keydown', e => { if (e.target.dataset?.q && e.key === 'Enter') e.target.blur(); });
 document.addEventListener('change', e => {
   const el = e.target;
@@ -394,6 +399,7 @@ document.addEventListener('click', async e => {
   if (dl) { const k = dl.querySelector('input').dataset.k; e.preventDefault(); return toast(`${KIND_T[k]}已经选满 ${D.settings.pick[k]} 个，先取消一个再换`); }
   const el = e.target.closest('button'); if (!el) return;
   if (el.id === 'savePick') return savePick();
+  if (el.dataset.qclear) { const k = el.dataset.qclear, i = document.querySelector(`[data-q="${k}"]`); qs[k] = ''; if (i) { i.value = ''; i.blur(); } el.hidden = true; showSearch(k); return; }
   if (el.dataset.reroll) { const k = el.dataset.reroll, w = W(view); w.rolls = typeof w.rolls === 'object' ? w.rolls : {}; w.rolls[k] = rollOf(w,k) + 1;
     makeCands(view, [k], {[k]:[...draft[k]]}); push(s => s.week(view, {cands:w.cands, rolls:w.rolls})); toast('换了一批' + KIND_T[k]); return render(); }
   if (el.id === 'clearGot') { W(view).got = []; save(); push(s => s.week(view, {got:[]})); return render(); }
