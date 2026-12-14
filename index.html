@@ -256,21 +256,24 @@ function vToday(){
 }
 
 // ------------------------------------------------ 挑菜
-let draft = null, showAll = false, qText = '';
+let draft = null, showAll = false;
+const qs = {meat:'', greens:'', breakfast:''};  // 每个分类各自的搜索词
 function pickCard(k, d){ const on = draft[k].has(d.id);
   return `<label class="card pick ${on?'on':''}"><input type="checkbox" data-k="${k}" value="${esc(d.id)}" ${on?'checked':''}><div><b>${esc(d.name)}</b>${tags(d)}
     ${(d.why||d.how) ? `<div class="mut">${esc(d.why||d.how)}</div>` : ''}${d.kind==='fruit' ? '' : `<div class="mut">食材：${esc(mainIngs(d))}</div>`}</div></label>`; }
 // 搜索：菜名、食材、主料、介绍；空格分开的词都要对上
-const ALIAS = {'西红柿':'番茄', '马铃薯':'土豆', '洋芋':'土豆', '鸡肉':'鸡', '猪肉':'猪肉', '虾仁':'虾', '蘑菇':'菇', '香菇':'香菇', '辣椒':'椒', '鸡蛋':'蛋'};
-function searchMeat(q){
+const ALIAS = {'西红柿':'番茄', '马铃薯':'土豆', '洋芋':'土豆', '鸡肉':'鸡', '猪肉':'猪肉', '虾仁':'虾', '蘑菇':'菇', '香菇':'香菇', '辣椒':'椒', '鸡蛋':'蛋', '饺子':'饺', '包子':'包', '馄饨':'馄饨', '沙拉':'沙拉'};
+const Q_HINT = {meat:'搜菜名或食材：番茄、牛肉、豆腐 蛋…', greens:'搜青菜：菠菜、西兰花、凉拌…', breakfast:'搜早餐：饺子、燕麦、鸡蛋…'};
+const Q_EX = {meat:'「番茄」「牛」「豆腐 蛋」', greens:'「菠菜」「蒜蓉」「凉拌」', breakfast:'「饺子」「牛奶」「红薯」'};
+function searchKind(k, q){
   const terms = q.trim().split(/\s+/).filter(Boolean).map(t => ALIAS[t] || (t.length > 1 && t.endsWith('肉') ? t.slice(0,-1) : t));
   if (!terms.length) return null;
-  return ALL('meat').filter(d => { const hay = [d.name, d.protein, d.why, ...d.ings.map(i => i.name)].join(' ').replace(/蛋白/g, ''); return terms.every(t => hay.includes(t)); }).sort((a,b) => a.time - b.time);
+  return ALL(k).filter(d => { const hay = [d.name, d.protein||'', d.why||'', d.how||'', ...d.ings.map(i => i.name)].join(' ').replace(/蛋白/g, ''); return terms.every(t => hay.includes(t)); }).sort((a,b) => a.time - b.time);
 }
-function showSearch(){
-  const box = $('#qres'); if (!box) return;
-  const r = searchMeat(qText);
-  box.innerHTML = r === null ? '' : r.length ? `<p class="mut">找到 ${r.length} 道，勾上就算选了：</p>` + r.map(d => pickCard('meat', d)).join('') : `<p class="mut">没找到。换个说法试试，比如「番茄」「牛」「豆腐 蛋」。</p>`;
+function showSearch(k){
+  const box = $('#qres-'+k); if (!box) return;
+  const r = searchKind(k, qs[k]), unit = k === 'meat' ? '道' : '个';
+  box.innerHTML = r === null ? '' : r.length ? `<p class="mut">找到 ${r.length} ${unit}，勾上就算选了：</p>` + r.map(d => pickCard(k, d)).join('') + `<hr style="border:0;border-top:1px solid var(--line);margin:14px 0 4px">` : `<p class="mut">没找到。换个说法试试，比如${Q_EX[k]}。</p>`;
   pickCounts();
 }
 function vPick(){
@@ -281,10 +284,10 @@ function vPick(){
   const m = monthOf(view), nSeason = ALL('fruit').filter(d => inSeason(d, m)).length;
   for (const k of KINDS) {
     const ids = [...new Set([...w.cands[k], ...draft[k]])], ds = ids.map(id => LIB[id]).filter(Boolean).sort((a,b) => k === 'fruit' ? a.shelf - b.shelf : a.time - b.time);
-    if (k === 'meat') h += `<div class="search" style="margin-top:18px"><input type="search" id="q" enterkeyhint="search" placeholder="搜菜名或食材：番茄、牛肉、豆腐 蛋…" value="${esc(qText)}" autocomplete="off"></div><div class="qres" id="qres"></div>`;
     h += `<h2>${KIND_T[k]} · 选 ${P[k]} 个 <span class="mut" id="c-${k}"></span></h2>`;
     if (k === 'meat') h += `<p class="mut" style="margin-top:-6px">按用时排序，绿色「快手」是 25 分钟内。工作日用 5 道，多的一道周末吃。</p>`;
     if (k === 'fruit') h += `<p class="mut" style="margin-top:-6px">${m}月当季的有 ${nSeason} 种，这里只放当季的。可以不选。</p>`;
+    if (k in qs) h += `<div class="search"><input type="search" data-q="${k}" enterkeyhint="search" placeholder="${Q_HINT[k]}" value="${esc(qs[k])}" autocomplete="off"></div><div class="qres" id="qres-${k}"></div>`;
     h += ds.map(d => card(k, d)).join('');
     const more = (k === 'fruit' ? nSeason : ALL(k).length) > ids.length;
     if (more) h += `<button class="ghost small full" data-reroll="${k}">换一批${KIND_T[k]}</button>`;
@@ -374,12 +377,12 @@ function render(){
   if (view !== THIS_MON && view !== NEXT_MON) view = defaultWeek();
   const t = tab(); document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === t));
   $('#app').innerHTML = VIEWS[t]();
-  if (t === 'pick') { pickCounts(); if (qText) showSearch(); }
+  if (t === 'pick') { pickCounts(); for (const k in qs) if (qs[k]) showSearch(k); }
 }
 addEventListener('hashchange', () => { render(); scrollTo(0,0); });
 document.addEventListener('toggle', e => { if (e.target.id === 'allBox') showAll = e.target.open; }, true);
-document.addEventListener('input', e => { if (e.target.id === 'q') { qText = e.target.value; showSearch(); } });
-document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') e.target.blur(); });
+document.addEventListener('input', e => { const k = e.target.dataset?.q; if (k) { qs[k] = e.target.value; showSearch(k); } });
+document.addEventListener('keydown', e => { if (e.target.dataset?.q && e.key === 'Enter') e.target.blur(); });
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.k) { draftDirty = true; draft[el.dataset.k][el.checked?'add':'delete'](el.value); document.querySelectorAll(`input[data-k="${el.dataset.k}"][value="${CSS.escape(el.value)}"]`).forEach(x => { x.checked = el.checked; x.closest('.card').classList.toggle('on', el.checked); }); pickCounts(); }
